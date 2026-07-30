@@ -1,6 +1,76 @@
-self.addEventListener("install", event => {
-    console.log("Service Worker Installed");
+const CACHE_VERSION = "memocare-shell-v2";
+const APP_SHELL = [
+  "./",
+  "./index.html",
+  "./privacy.html",
+  "./manifest.webmanifest",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./css/tokens.css",
+  "./css/components.css",
+  "./css/pages.css",
+  "./config/auth-config.js",
+  "./js/app.js",
+  "./js/accessibility.js",
+  "./js/assistance.js",
+  "./js/auth.js",
+  "./js/dispenser-protocol.js",
+  "./js/dispenser.js",
+  "./js/i18n.js",
+  "./js/maps.js",
+  "./js/medications.js",
+  "./js/notifications.js",
+  "./js/router.js",
+  "./js/storage.js",
+  "./js/utils.js",
+  "./js/voice.js",
+  "./locales/en.json",
+  "./locales/hi.json",
+  "./locales/ur.json"
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_VERSION)
+      .then((cache) => cache.addAll(APP_SHELL))
+      .then(() => self.skipWaiting())
+  );
 });
 
-self.addEventListener("fetch", event => {
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("memocare-") && key !== CACHE_VERSION).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => response.ok ? response : Promise.reject(new Error(`HTTP ${response.status}`)))
+        .catch(async () => (await caches.match(request)) || caches.match("./index.html"))
+    );
+    return;
+  }
+
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      const update = fetch(request).then((response) => {
+        if (response.ok && response.type === "basic") {
+          const copy = response.clone();
+          caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      }).catch(() => cached);
+      return cached || update;
+    })
+  );
 });

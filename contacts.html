@@ -708,7 +708,7 @@ textarea {
 </div>
 
 <div class="container">
-  <button type="button" class="add-btn" id="addFamilyBtn" onclick="openAddModal()"><i class="fas fa-user-plus"></i> Add Family Member</button>
+  <button type="button" class="add-btn" id="addFamilyBtn"><i class="fas fa-user-plus"></i> Add Family Member</button>
   <div id="globalStatus">Initializing face AI...</div>
   <div id="familyList" class="family-grid"></div>
 </div>
@@ -719,7 +719,7 @@ textarea {
         <a href="games.html" class="nav-item"><i class="fas fa-brain nav-icon"></i><span>Games</span></a>
         <a href="caregiver.html" class="nav-item"><i class="fas fa-shield-alt nav-icon"></i><span>Safety</span></a>
         <a href="contacts.html" class="nav-item active"><i class="fas fa-users nav-icon"></i><span>Family</span></a>
-        <button class="nav-item ai-nav" onclick="openAiChat()" style="background:none;border:none;cursor:pointer;"><span class="nav-icon"><i class="fas fa-robot"></i></span><span>AI</span></button>
+        <button class="nav-item ai-nav" onclick="document.getElementById('ai-fab')?.click()" style="background:none;border:none;cursor:pointer;"><span class="nav-icon"><i class="fas fa-robot"></i></span><span>AI</span></button>
     </nav>
 <button class="emergency-btn" onclick="emergencyAlert()" aria-label="Emergency alert">
   <i class="fas fa-exclamation-triangle"></i>
@@ -728,7 +728,16 @@ textarea {
 
 <script>
 // ======================== STORAGE ========================
-let family = JSON.parse(localStorage.getItem('memocare_family') || '[]');
+function readStoredArray(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(value) ? value : [];
+  } catch (error) {
+    console.error(`Could not read ${key}:`, error);
+    return [];
+  }
+}
+let family = readStoredArray('memocare_family');
 let faceModelsReady = false;
 
 function makeId() {
@@ -751,7 +760,10 @@ function showNotif(msg, isError = false) {
 }
 
 function emergencyAlert() {
-  showNotif('EMERGENCY! Help is on the way!', true);
+  showNotif('Open Emergency Help to call a contact or share your location. No alert has been sent.', true);
+  window.setTimeout(() => {
+    window.location.href = 'index.html#emergency';
+  }, 1200);
   if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
 }
 
@@ -888,7 +900,7 @@ function renderFamily() {
         </div>
         <div class="contact-actions">
           ${member.voice ? `<button onclick="window.playVoice(${idx})"><i class="fas fa-volume-up"></i></button>` : `<button disabled style="opacity:0.4;"><i class="fas fa-microphone-slash"></i></button>`}
-          <button onclick="window.deleteContact(${idx})"><i class="fas fa-trash-alt"></i></button>
+          <button onclick="window.deleteContact(${idx})" aria-label="Delete ${escapeHtml(member.name)}"><i class="fas fa-trash-alt"></i></button>
         </div>
       </div>
     `;
@@ -1197,7 +1209,6 @@ window.addEventListener('DOMContentLoaded', async () => {
   const addBtn = document.getElementById('addFamilyBtn');
   if (addBtn) {
     addBtn.addEventListener('click', openAddModal);
-    addBtn.onclick = openAddModal;
   }
   window.openAddModal = openAddModal;
   try {

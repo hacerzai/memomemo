@@ -651,7 +651,7 @@
             routeLine = L.polyline([], { color: '#A78BFA', weight: 3, dashArray: '10, 10', opacity: 0.6 }).addTo(map);
 
             if (navigator.geolocation) {
-                watchId = navigator.geolocation.watchPosition(pos => {
+                navigator.geolocation.getCurrentPosition(pos => {
                     currentPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
                     if (!userMarker) {
                         const userIcon = L.divIcon({
@@ -769,7 +769,8 @@
                     <div id="sosModal" role="dialog" aria-modal="true" aria-labelledby="sosTitle">
                         <div class="sosInner">
                             <div id="sosTitle" class="sosTitle">SOS</div>
-                            <div class="sosText">Family has been notified</div>
+                            <div class="sosText">No alert has been sent. Open Emergency Help to call or share location.</div>
+                            <a class="sosCancel" href="index.html#emergency">Open Emergency Help</a>
                             <button id="sosCancelBtn" class="sosCancel" type="button">Cancel</button>
                         </div>
                     </div>
@@ -826,7 +827,13 @@
         // Load saved home from localStorage
         const savedHome = localStorage.getItem('homeLocation');
         if (savedHome) {
-            homePos = JSON.parse(savedHome);
+            try {
+              homePos = JSON.parse(savedHome);
+              if (!Number.isFinite(Number(homePos?.lat)) || !Number.isFinite(Number(homePos?.lng))) homePos = null;
+            } catch (error) {
+              console.error('Could not read saved home:', error);
+              homePos = null;
+            }
             setTimeout(() => {
                 if (map && homePos) {
                     const homeIcon = L.divIcon({ html: '<div style="background:#EF4444; width:22px; height:22px; border-radius:50%; border:3px solid white;"></div>' });

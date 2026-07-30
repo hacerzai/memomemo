@@ -47,7 +47,8 @@
             <div class="sos-modal" role="dialog" aria-modal="true" aria-labelledby="sos-heading">
                 <div class="sos-content">
                     <div id="sos-heading" class="sos-heading">SOS</div>
-                    <div class="sos-text">Family has been notified</div>
+                    <div class="sos-text">MemoCare has not sent an alert. Open Emergency Help to call or share your location.</div>
+                    <a class="sos-cancel-btn" href="index.html#emergency">Open Emergency Help</a>
                     <button id="sos-cancel-btn" class="sos-cancel-btn" type="button">Cancel</button>
                 </div>
             </div>

@@ -397,7 +397,8 @@
       <div id="sosModal" role="dialog" aria-modal="true" aria-labelledby="sosTitle">
         <div class="sosInner">
           <div id="sosTitle" class="sosTitle">SOS</div>
-          <div class="sosText">Family has been notified</div>
+          <div class="sosText">No alert has been sent. Open Emergency Help to call or share location.</div>
+          <a class="sosCancel" href="index.html#emergency">Open Emergency Help</a>
           <button class="sosCancel" type="button" onclick="closeSosOverlay()">Cancel</button>
         </div>
       </div>
@@ -455,11 +456,20 @@ window.onload = async () => {
     return;
   }
 
-  let family = JSON.parse(localStorage.getItem("memocare_family") || "[]");
+  function readStoredArray(key) {
+    try {
+      const value = JSON.parse(localStorage.getItem(key) || "[]");
+      return Array.isArray(value) ? value : [];
+    } catch (error) {
+      console.error(`Could not read ${key}:`, error);
+      return [];
+    }
+  }
+  let family = readStoredArray("memocare_family");
   console.log("Loaded family count:", family.length);
 
   if (family.length === 0) {
-    const oldFamily = JSON.parse(localStorage.getItem("family") || "[]");
+    const oldFamily = readStoredArray("family");
     if (oldFamily.length > 0) {
       family = oldFamily;
       console.log("Using legacy 'family' storage");
