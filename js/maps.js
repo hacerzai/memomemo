@@ -7,6 +7,38 @@ import { alarms, deliverCaregiverAlert, offerCaregiverHandoff } from "./alerts.j
 const LEAFLET_VERSION = "1.9.4";
 const LEAFLET_CSS = `https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.css`;
 const LEAFLET_JS = `https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.js`;
+const LEAFLET_CSS_FALLBACK = `https://cdn.jsdelivr.net/npm/leaflet@${LEAFLET_VERSION}/dist/leaflet.css`;
+const LEAFLET_JS_FALLBACK = `https://cdn.jsdelivr.net/npm/leaflet@${LEAFLET_VERSION}/dist/leaflet.js`;
+
+function loadStylesheet(href) {
+  return new Promise((resolve, reject) => {
+    const existing = [...document.styleSheets].find((sheet) => sheet.href === href);
+    if (existing) return resolve(existing);
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.onload = () => resolve(link);
+    link.onerror = () => { link.remove(); reject(new Error(`Could not load ${href}`)); };
+    document.head.append(link);
+  });
+}
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[src="${src}"]`);
+    if (existing?.dataset.loaded === "true") return resolve();
+    if (existing) {
+      existing.addEventListener("load", resolve, { once: true });
+      existing.addEventListener("error", reject, { once: true });
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = src;
+    script.onload = () => { script.dataset.loaded = "true"; resolve(); };
+    script.onerror = () => { script.remove(); reject(new Error(`Could not load ${src}`)); };
+    document.head.append(script);
+  });
+}
 
 class MapService extends EventTarget {
   constructor() {
@@ -29,33 +61,11 @@ class MapService extends EventTarget {
   }
 
   async loadLeaflet() {
-    if (globalThis.L) return globalThis.L;
-    if (!document.querySelector(`link[href="${LEAFLET_CSS}"]`)) {
-      const stylesheet = document.createElement("link");
-      stylesheet.rel = "stylesheet";
-      stylesheet.href = LEAFLET_CSS;
-      stylesheet.integrity = "sha256-p4NxAoJBhIINfQ3ynhMZq68mK+bYWZp3p0VP1lfxgg0=";
-      stylesheet.crossOrigin = "";
-      document.head.append(stylesheet);
+    if (!document.querySelector(`link[href="${LEAFLET_CSS}"], link[href="${LEAFLET_CSS_FALLBACK}"]`)) {
+      await loadStylesheet(LEAFLET_CSS).catch(() => loadStylesheet(LEAFLET_CSS_FALLBACK));
     }
-    await new Promise((resolve, reject) => {
-      const existing = document.querySelector(`script[src="${LEAFLET_JS}"]`);
-      if (existing) {
-        existing.addEventListener("load", resolve, { once: true });
-        existing.addEventListener("error", reject, { once: true });
-        return;
-      }
-      const script = document.createElement("script");
-      script.src = LEAFLET_JS;
-      script.integrity = "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=";
-      script.crossOrigin = "";
-      script.onload = resolve;
-      script.onerror = () => {
-        script.remove();
-        reject(new Error("The map library could not be loaded."));
-      };
-      document.head.append(script);
-    });
+    if (!globalThis.L) await loadScript(LEAFLET_JS).catch(() => loadScript(LEAFLET_JS_FALLBACK));
+    if (!globalThis.L) throw new Error("The map library could not be loaded.");
     return globalThis.L;
   }
 
@@ -99,6 +109,7 @@ class MapService extends EventTarget {
       }
       requestAnimationFrame(() => this.map?.invalidateSize({ pan: false }));
       setTimeout(() => this.map?.invalidateSize({ pan: false }), 250);
+      setTimeout(() => this.map?.invalidateSize({ pan: false }), 1000);
     } catch (error) {
       console.error("MemoCare map load:", error);
       this.emit("error", { message: "The online map could not load. Saved addresses are still available." });
