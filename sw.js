@@ -1,8 +1,9 @@
-const CACHE_VERSION = "memocare-shell-v3";
+const CACHE_VERSION = "memocare-shell-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./privacy.html",
+  "./family.html",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -43,7 +44,7 @@ const APP_SHELL = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_VERSION)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) => Promise.allSettled(APP_SHELL.map((url) => cache.add(url))))
       .then(() => self.skipWaiting())
   );
 });
@@ -67,7 +68,10 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => response.ok ? response : Promise.reject(new Error(`HTTP ${response.status}`)))
-        .catch(async () => (await caches.match(request)) || caches.match("./index.html"))
+        .catch(async () => (await caches.match(request)) || (await caches.match("./index.html")) || new Response(
+          '<!doctype html><meta name="viewport" content="width=device-width"><title>MemoCare offline</title><main style="font:18px system-ui;padding:2rem"><h1>MemoCare is offline</h1><p>This page is not saved yet. Reconnect and try again.</p><a href="./index.html">Open MemoCare home</a></main>',
+          { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } }
+        ))
     );
     return;
   }
