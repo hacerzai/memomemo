@@ -155,7 +155,7 @@ export function recognitionPage() {
   const ready = candidates.filter((person) => person.faceDescriptor?.length === 128).length;
   return `
     <section class="page-section">
-      <div class="page-intro"><div><p class="eyebrow">Private on-device matching</p><h2>Recognize an important person</h2><p>Face images and descriptors remain in this browser. Recognition can make mistakes—always confirm the person yourself.</p></div></div>
+      <div class="page-intro"><div><p class="eyebrow">Private on-device matching</p><h2>Recognize an important person</h2><p>Face images and descriptors remain in this browser. Recognition can make mistakes—always confirm the person yourself.</p></div><div class="page-actions"><a class="button button-primary" href="#people">Add family member</a></div></div>
       <div class="dashboard-grid">
         <article class="card span-8">
           <div class="camera-stage"><video id="face-video" playsinline muted aria-label="Face recognition camera"></video><canvas id="face-overlay" aria-hidden="true"></canvas></div>
@@ -166,7 +166,7 @@ export function recognitionPage() {
         <article class="card span-4">
           <div class="card-header"><div><h3>Enrolled people</h3><p class="card-subtitle">Use one clear, front-facing saved photo.</p></div></div>
           <div class="data-list">
-            ${candidates.map((person) => `<div class="data-row"><div><strong>${escapeHtml(person.name)}</strong><p>${person.photo ? (person.faceDescriptor?.length === 128 ? "Ready" : "Photo saved · not enrolled") : "Add a photo first"}</p></div><button class="button button-secondary button-small" type="button" data-face-action="enroll" data-person-id="${escapeHtml(person.id)}" ${person.photo ? "" : "disabled"}>${person.faceDescriptor?.length === 128 ? "Re-enroll" : "Enroll"}</button></div>`).join("") || '<div class="empty-state"><p>Add people and photos under Important People first.</p><a class="button button-primary" href="#people">Add a person</a></div>'}
+            ${candidates.map((person) => `<div class="data-row"><div><strong>${escapeHtml(person.name)}</strong><p>${person.photo ? (person.faceDescriptor?.length === 128 ? "Ready" : "Photo saved · not enrolled") : "Add a photo first"}</p></div><button class="button button-secondary button-small" type="button" data-face-action="enroll" data-person-id="${escapeHtml(person.id)}" ${person.photo ? "" : "disabled"}>${person.faceDescriptor?.length === 128 ? "Re-enroll" : "Enroll"}</button></div>`).join("") || '<div class="empty-state"><div><p>Add a family member with a clear photo first.</p><a class="button button-primary" href="#people">Add family member</a></div></div>'}
           </div>
         </article>
       </div>
