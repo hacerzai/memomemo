@@ -51,10 +51,10 @@ export function peoplePage() {
   return `
     <section class="page-section">
       <div class="page-intro">
-        <div><p class="eyebrow">Familiar faces</p><h2>${t("people.title")}</h2><p>Names, relationships, identification clues, and important memories.</p></div>
-        <div class="page-actions"><button class="button button-primary" type="button" data-person-action="add">${t("people.add")}</button><a class="button button-secondary" href="./family.html">Open face recognition</a></div>
+        <div><p class="eyebrow">Family and familiar faces</p><h2>${t("people.title")}</h2><p>Add family members, caregivers, and other important people here.</p></div>
+        <div class="page-actions"><button class="button button-primary" type="button" data-person-action="add">Add family member</button><a class="button button-secondary" href="#recognition">Open face recognition</a></div>
       </div>
-      <div class="person-grid">${store.data.people.length ? store.data.people.map(personCard).join("") : '<div class="empty-state"><p>No important people have been added.</p></div>'}</div>
+      <div class="person-grid">${store.data.people.length ? store.data.people.map(personCard).join("") : '<div class="empty-state"><div><p>No family members have been added.</p><button class="button button-primary" type="button" data-person-action="add">Add your first family member</button></div></div>'}</div>
     </section>
   `;
 }
