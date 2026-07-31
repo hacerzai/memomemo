@@ -3,6 +3,7 @@ import { escapeHtml, formatDate, isValidPhone, todayKey, uid } from "./utils.js"
 import { getLanguageMeta, t } from "./i18n.js";
 import { voiceInputMarkup } from "./voice.js";
 import { maps } from "./maps.js";
+import { deliverCaregiverAlert, offerCaregiverHandoff } from "./alerts.js";
 import { adherenceSummary, dueMedications, doseStatus } from "./medications.js";
 import { toast } from "./notifications.js";
 
@@ -199,7 +200,7 @@ export function emergencyPage() {
             <button class="button button-secondary" type="button" data-emergency-action="lost">${t("emergency.lost")}</button>
             <button class="button button-secondary" type="button" data-emergency-action="alert">${t("emergency.alert")}</button>
           </div>
-          <p class="help-text">MemoCare cannot confirm that a caregiver or emergency service received an alert. Phone calls use your device’s phone app.</p>
+          <p class="help-text">With a configured secure alert endpoint, MemoCare records confirmed delivery. Otherwise it opens a prepared message and never falsely labels it sent.</p>
           <button class="button button-secondary" type="button" data-read-text="If you are in immediate danger, call the configured emergency number. Stay where you feel safe and use location sharing only when you choose.">${t("common.readAloud")}</button>
         </article>
         <article class="card medical-card">
@@ -532,9 +533,19 @@ export async function handleAssistanceAction(target, helpers) {
     const panel = document.getElementById("lost-panel");
     panel.hidden = false;
     panel.scrollIntoView({ behavior: "smooth" });
+    let position = null;
+    try {
+      position = maps.position || await maps.requestPosition();
+      const label = document.getElementById("lost-location");
+      if (label) label.textContent = `Current coordinates: ${position.lat.toFixed(5)}, ${position.lng.toFixed(5)} (accuracy about ${Math.round(position.accuracy)} m)`;
+    } catch (error) {
+      toast(`${error.message} The caregiver alert will be prepared without location.`, { type: "error", duration: 7000 });
+    }
+    const result = await deliverCaregiverAlert("lost", position || {});
     store.update((data) => {
-      data.emergencyEvents.push({ id: uid("event"), type: "lost-mode", timestamp: new Date().toISOString(), delivery: "not-sent" });
+      data.emergencyEvents.push({ id: uid("event"), type: "lost-mode", title: "I’m lost activated", timestamp: new Date().toISOString(), delivery: result.status });
     });
+    offerCaregiverHandoff(result, { urgent: true });
     return true;
   }
   if (emergencyAction === "locate") {
@@ -571,9 +582,11 @@ export async function handleAssistanceAction(target, helpers) {
       context.close();
     }, 3000);
     navigator.vibrate?.([400, 200, 400, 200, 400]);
+    const result = await deliverCaregiverAlert("emergency", maps.position || {});
     store.update((data) => {
-      data.emergencyEvents.push({ id: uid("event"), type: "audible-alert", timestamp: new Date().toISOString(), delivery: "not-sent" });
+      data.emergencyEvents.push({ id: uid("event"), type: "audible-alert", title: "Emergency alarm", timestamp: new Date().toISOString(), delivery: result.status });
     });
+    offerCaregiverHandoff(result, { urgent: true });
     return true;
   }
 

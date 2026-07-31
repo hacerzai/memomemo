@@ -11,6 +11,7 @@ MemoCare is an accessible, offline-capable memory, medication, safety, and daily
 - Provides reusable speech recognition and speech synthesis controls with typed fallback.
 - Connects to a two-servo Arduino prototype through Web Serial, with a safe demo mode when hardware is unavailable.
 - Works as a static PWA with an offline app shell.
+- Provides separate Patient and Caregiver entry panels, three integrated memory games, local face enrollment/recognition, and a Puter.js AI helper.
 
 ## Feature list
 
@@ -22,7 +23,12 @@ MemoCare is an accessible, offline-capable memory, medication, safety, and daily
 - Memory Journal with photos, people/place tags, mood, search, and filtering
 - Step-by-step routines with next/back/completion and read-aloud
 - Safe places with OpenStreetMap/Leaflet, explicit geolocation, external directions, sharing, and optional continuous location
-- Emergency contact calls, configurable regional number, medical card, location sharing, audible alert, and lost mode
+- Laptop/phone safety-zone monitoring with a configurable radius, directions home, local buzzer, and caregiver escalation
+- Schedule/medicine alarms while MemoCare is open, plus browser notifications when permission is granted
+- Emergency contact calls, configurable regional number, medical card, location sharing, audible alert, lost mode, and verified endpoint delivery status
+- Memory matching, sequence, and word-recall games rebuilt inside the main PWA
+- Face recognition rebuilt around saved Important People photos and local model files (assistance only—not authentication)
+- Puter.js AI assistance without an embedded API key, with medical and emergency safety boundaries
 - Local data validation, legacy migration, corruption recovery, import/export, and delete-all
 - Optional Firebase Authentication adapter for guest, email/password, Google, phone OTP, reset, session, and logout
 
@@ -82,11 +88,29 @@ To enable real cloud sign-in:
 
 Phone OTP requires Firebase’s reCAPTCHA flow and provider/region support. Secure caregiver invitation codes, QR linking, guest-to-account cloud migration, and confirmed remote alerts require a server-side authorization/data model; MemoCare does not imitate them when no backend exists.
 
+### Caregiver message delivery
+
+“I am okay,” emergency, “I’m lost,” and outside-zone events use the saved Emergency Contact. A static PWA cannot silently send SMS by itself:
+
+- Without a backend, MemoCare opens a pre-addressed SMS on mobile or WhatsApp Web on desktop and labels the event `pending` until the user sends it.
+- For automatic delivery, configure an authorized HTTPS notification endpoint in **Settings → Verified caregiver alert delivery**. The endpoint receives a minimal JSON event and must send the SMS/push message. MemoCare marks delivery only after a successful HTTP response.
+- Keep Twilio credentials, Firebase Admin keys, service accounts, and all other private credentials on the server. Never enter them in the frontend setting.
+
 ## Map setup
 
 Basic maps use Leaflet with OpenStreetMap tiles and need no paid API key. Location is requested only after a user action. Saved places remain readable offline; map tiles and live location require connectivity/browser permission. Directions open the user’s external maps application.
 
-Continuous location is off by default and starts only after explicit opt-in. MemoCare does not provide professional emergency tracking.
+Continuous location is off by default and starts only after explicit opt-in. Save a Home place with coordinates, choose a 50–10,000 m radius, and select **Start safety monitoring**. Monitoring, the zone buzzer, and directions work on laptop and mobile while the Safe Places page remains open. MemoCare does not provide background or professional emergency tracking.
+
+The map uses automatic container resizing and falls back to a second OpenStreetMap-compatible tile service when the primary tiles repeatedly fail.
+
+## Alarm support
+
+Enable alarms in Settings from a user action so the browser can unlock audio. MemoCare checks medicine schedules, reminders, and appointments every 15 seconds while the app is open. It does not alarm for “as needed” medicine entries. Installed PWAs and background tabs may still be paused by the operating system; keep an independent medication alarm for safety.
+
+## Puter AI
+
+The AI screen loads the official Puter.js v2 browser script and calls `puter.ai.chat`. Puter may ask the user to sign in and uses its user-pays model. No AI provider key is stored in MemoCare. AI output is escaped before rendering and is explicitly restricted from diagnosis, dosage changes, or claiming that an alert was sent.
 
 ## Language system
 
@@ -205,7 +229,11 @@ Demo mode is enabled by default. It simulates ordered `ROTATING`, `ALIGNED`, `FL
 | Flap opens before expected | Press STOP, remove power, inspect mechanics, and verify the unmodified state-machine firmware |
 | `BUSY` repeats | Wait for `READY`; press STOP if movement is unsafe |
 | Alignment/flap timeout | Stop, inspect power/mechanics/cable, then reconnect; do not repeatedly dispense |
-| Map is blank | Check connectivity/content blockers; saved addresses still work |
+| Map is blank or partial | Resize/reopen Safe Places, check connectivity/content blockers, and use Retry; a backup tile source activates after repeated tile failures |
+| Alarm is silent | Enable alarms from Settings, allow sound/notifications, keep MemoCare open, and check system volume |
+| Caregiver message says pending | Send the prepared SMS/WhatsApp message, or configure an authorized HTTPS alert endpoint |
+| Face recognition finds nobody | Add a clear front-facing photo under Important People, enroll it, allow camera permission, and improve lighting |
+| Puter AI does not answer | Check connectivity, disable blockers for `js.puter.com`, and complete Puter sign-in if requested |
 | Microphone/camera denied | Reset the site permission in browser settings and retry from the relevant control |
 | Saved data was corrupt | MemoCare isolates the raw value and starts from a validated safe schema; import a known-good export if available |
 

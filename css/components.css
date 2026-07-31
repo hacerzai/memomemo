@@ -11,6 +11,7 @@ body {
   min-width: 320px;
   min-height: 100svh;
   overflow-x: hidden;
+  overflow-y: auto;
   background:
     radial-gradient(circle at 12% 7%, rgba(71, 171, 255, 0.22), transparent 34rem),
     radial-gradient(circle at 90% 12%, rgba(156, 137, 255, 0.2), transparent 30rem),
@@ -109,7 +110,7 @@ audio { width: 100%; max-width: 32rem; }
 .brand strong { font-size: 1.12rem; }
 .brand small { color: var(--text-muted); }
 
-.nav-list { display: grid; gap: 0.3rem; margin-top: 1.25rem; }
+.nav-list { display: grid; min-height: 0; gap: 0.3rem; margin-top: 1.25rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .nav-link {
   display: flex;
   min-height: var(--tap);
@@ -281,6 +282,14 @@ audio { width: 100%; max-width: 32rem; }
 .offline-banner { position: fixed; inset-block-start: 0; inset-inline: 0; z-index: 6000; padding: 0.4rem 1rem; background: #6b3b00; color: #fff; text-align: center; }
 
 .settings-stack { display: grid; gap: 0.7rem; }
+.role-panel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.role-panel { display: grid; min-height: 190px; place-items: center; gap: 0.75rem; border: 1px solid var(--border); border-radius: 22px; padding: 1.25rem; background: var(--surface-muted); color: var(--text); text-align: center; cursor: pointer; }
+.role-panel:hover { border-color: var(--primary); transform: translateY(-2px); }
+.role-panel strong, .role-panel small { display: block; }
+.role-panel strong { font-size: 1.2rem; }
+.role-panel small { margin-top: 0.35rem; color: var(--text-muted); }
+.role-panel-icon { display: grid; width: 64px; height: 64px; place-items: center; border-radius: 20px; background: linear-gradient(145deg, var(--primary), var(--secondary)); color: #fff; font-size: 1.8rem; }
+.role-panel-caregiver .role-panel-icon { background: linear-gradient(145deg, var(--teal), var(--success)); }
 .setting-row { display: flex; min-height: 62px; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.8rem; border: 1px solid var(--border); border-radius: 14px; }
 .setting-row strong, .setting-row small { display: block; }
 .setting-row small { color: var(--text-muted); }
@@ -336,6 +345,8 @@ audio { width: 100%; max-width: 32rem; }
   .topbar { inset-block-start: 0.5rem; min-height: 66px; margin: 0.5rem; padding: 0.65rem 0.7rem 0.65rem 1rem; }
   .topbar-actions .icon-button { display: none; }
   .form-grid { grid-template-columns: 1fr; }
+  .role-panel-grid { grid-template-columns: 1fr; }
+  .role-panel { min-height: 140px; }
   .field-full { grid-column: auto; }
   .card { border-radius: 18px; }
   .dialog-actions { flex-direction: column-reverse; }

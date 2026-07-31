@@ -2,6 +2,7 @@ import { store } from "./storage.js";
 import { escapeHtml, uid } from "./utils.js";
 import { toast } from "./notifications.js";
 import { t } from "./i18n.js";
+import { alarms, deliverCaregiverAlert, offerCaregiverHandoff } from "./alerts.js";
 
 const LEAFLET_VERSION = "1.9.4";
 const LEAFLET_CSS = `https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.css`;
@@ -13,6 +14,9 @@ class MapService extends EventTarget {
     this.map = null;
     this.userMarker = null;
     this.placeMarkers = [];
+    this.zoneCircle = null;
+    this.resizeObserver = null;
+    this.outsideZone = false;
     this.position = null;
     this.watchId = null;
     this.state = "idle";
@@ -64,14 +68,37 @@ class MapService extends EventTarget {
       const L = await this.loadLeaflet();
       if (!document.getElementById(containerId)) return;
       this.map?.remove();
+      container.classList.remove("map-state");
+      container.innerHTML = "";
       this.map = L.map(containerId, { zoomControl: true }).setView([28.6139, 77.2090], 11);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      const primaryTiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
       }).addTo(this.map);
+      let tileErrors = 0;
+      primaryTiles.on("tileerror", () => {
+        tileErrors += 1;
+        if (tileErrors !== 4 || !this.map) return;
+        primaryTiles.remove();
+        L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+          maxZoom: 20,
+          subdomains: "abcd",
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; CARTO'
+        }).addTo(this.map);
+        this.emit("ready", { message: "Map loaded with the backup tile service." });
+      });
       this.renderPlaces();
+      this.renderSafetyZone();
+      this.showPosition();
+      this.evaluateSafetyZone();
       this.emit("ready");
-      setTimeout(() => this.map?.invalidateSize(), 100);
+      this.resizeObserver?.disconnect();
+      if ("ResizeObserver" in window) {
+        this.resizeObserver = new ResizeObserver(() => this.map?.invalidateSize({ pan: false }));
+        this.resizeObserver.observe(container);
+      }
+      requestAnimationFrame(() => this.map?.invalidateSize({ pan: false }));
+      setTimeout(() => this.map?.invalidateSize({ pan: false }), 250);
     } catch (error) {
       console.error("MemoCare map load:", error);
       this.emit("error", { message: "The online map could not load. Saved addresses are still available." });
@@ -86,6 +113,53 @@ class MapService extends EventTarget {
       .map((place) => globalThis.L.marker([Number(place.lat), Number(place.lng)])
         .addTo(this.map)
         .bindPopup(`<strong>${escapeHtml(place.name)}</strong><br>${escapeHtml(place.address || place.type || "")}`));
+  }
+
+  homePlace() {
+    return store.data.safePlaces.find((place) => place.type === "home" && Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng))) || null;
+  }
+
+  renderSafetyZone() {
+    this.zoneCircle?.remove();
+    this.zoneCircle = null;
+    const home = this.homePlace();
+    if (!this.map || !globalThis.L || !home) return;
+    this.zoneCircle = globalThis.L.circle([Number(home.lat), Number(home.lng)], {
+      radius: store.data.settings.safetyRadiusMeters,
+      color: "#16865b",
+      fillColor: "#53d394",
+      fillOpacity: 0.15,
+      weight: 3
+    }).addTo(this.map).bindPopup(`Safety zone: ${store.data.settings.safetyRadiusMeters} m around ${escapeHtml(home.name)}`);
+  }
+
+  distanceFromHome(position = this.position) {
+    const home = this.homePlace();
+    if (!home || !position) return null;
+    return haversineMeters(position, { lat: Number(home.lat), lng: Number(home.lng) });
+  }
+
+  async evaluateSafetyZone() {
+    if (!store.data.settings.continuousLocation) return;
+    const distance = this.distanceFromHome();
+    if (distance === null) return;
+    const outside = distance > store.data.settings.safetyRadiusMeters;
+    const status = document.getElementById("zone-status");
+    if (status) {
+      status.className = `banner ${outside ? "banner-danger" : ""}`;
+      status.textContent = outside
+        ? `Outside safety zone · about ${Math.round(distance)} m from Home. Follow Directions home.`
+        : `Inside safety zone · about ${Math.round(distance)} m from Home.`;
+    }
+    if (outside && !this.outsideZone) {
+      this.outsideZone = true;
+      alarms.ring({ id: "safety-zone", title: "Safety-zone alert", body: "You are outside the saved safety zone. Open directions home." }).catch(() => {});
+      const result = await deliverCaregiverAlert("outside-zone", this.position);
+      store.update((data) => data.emergencyEvents.push({ id: uid("event"), type: "outside-zone", title: "Outside safety zone", timestamp: new Date().toISOString(), delivery: result.status }));
+      offerCaregiverHandoff(result, { urgent: true });
+      this.emit("outside-zone", { distance, delivery: result.status });
+    }
+    if (!outside) this.outsideZone = false;
   }
 
   locationOptions() {
@@ -107,6 +181,7 @@ class MapService extends EventTarget {
           timestamp: position.timestamp
         };
         this.showPosition();
+        this.evaluateSafetyZone();
         this.emit("located");
         resolve(this.position);
       }, (error) => {
@@ -156,6 +231,7 @@ class MapService extends EventTarget {
         timestamp: position.timestamp
       };
       this.showPosition();
+      this.evaluateSafetyZone();
       this.emit("sharing");
     }, (error) => {
       this.enableContinuous(false);
@@ -209,7 +285,21 @@ class MapService extends EventTarget {
     this.map = null;
     this.userMarker = null;
     this.placeMarkers = [];
+    this.zoneCircle = null;
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
   }
+}
+
+export function haversineMeters(pointA, pointB) {
+  const toRadians = (degrees) => degrees * Math.PI / 180;
+  const earthRadius = 6371000;
+  const latitudeDelta = toRadians(pointB.lat - pointA.lat);
+  const longitudeDelta = toRadians(pointB.lng - pointA.lng);
+  const latitudeA = toRadians(pointA.lat);
+  const latitudeB = toRadians(pointB.lat);
+  const value = Math.sin(latitudeDelta / 2) ** 2 + Math.cos(latitudeA) * Math.cos(latitudeB) * Math.sin(longitudeDelta / 2) ** 2;
+  return 2 * earthRadius * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
 }
 
 export const maps = new MapService();
@@ -228,7 +318,7 @@ maps.addEventListener("state", (event) => {
     "sharing-stopped": "Continuous location sharing is off.",
     error: event.detail.message || "The map could not load."
   };
-  if (status) status.textContent = messages[event.detail.state] || event.detail.state;
+  if (status) status.textContent = event.detail.message || messages[event.detail.state] || event.detail.state;
   if (event.detail.state === "error" && !maps.map) {
     const container = document.getElementById(maps.containerId);
     if (container) container.innerHTML = '<div class="error-state"><p>The online map could not load. Saved addresses remain available.</p><button class="button button-secondary" type="button" data-place-action="retry-map">Retry map</button></div>';
@@ -270,6 +360,7 @@ function placeCard(place) {
 }
 
 export function placesPage() {
+  const home = maps.homePlace();
   return `
     <section class="page-section">
       <div class="page-intro">
@@ -279,10 +370,13 @@ export function placesPage() {
       <div class="dashboard-grid">
         <div class="card span-8 map-shell"><p id="map-status" class="help-text" role="status" aria-live="polite">Loading the map…</p><div id="safe-map" class="map-state"><p>Loading the map…</p></div></div>
         <article class="card span-4">
-          <div class="card-header"><div><h3>Location sharing</h3><p class="card-subtitle">Off by default.</p></div><span class="status-pill ${store.data.settings.continuousLocation ? "status-warning" : "status-safe"}">${store.data.settings.continuousLocation ? "Active" : "Off"}</span></div>
-          <p>Continuous updates are only enabled when you turn this switch on.</p>
-          <label class="setting-row"><span><strong>Continuous location</strong><small>Keep updating while this page is open.</small></span><input type="checkbox" role="switch" data-place-sharing ${store.data.settings.continuousLocation ? "checked" : ""}></label>
+          <div class="card-header"><div><h3>Safety zone</h3><p class="card-subtitle">Works on laptops and phones while this page is open.</p></div><span class="status-pill ${store.data.settings.continuousLocation ? "status-warning" : "status-safe"}">${store.data.settings.continuousLocation ? "Monitoring" : "Off"}</span></div>
+          <p id="zone-status" class="banner" role="status">${home ? `Home is set. Zone radius: ${store.data.settings.safetyRadiusMeters} m.` : "Save Home with coordinates to use the safety zone."}</p>
+          <div class="field"><label for="zone-radius">Safety radius (metres)</label><input id="zone-radius" type="number" min="50" max="10000" step="50" value="${store.data.settings.safetyRadiusMeters}"></div>
+          <button class="button button-primary button-block" type="button" data-place-action="toggle-zone" ${home ? "" : "disabled"}>${store.data.settings.continuousLocation ? "Stop safety monitoring" : "Start safety monitoring"}</button>
+          ${home ? `<a class="button button-secondary button-block" href="${maps.directionsUrl(home)}" target="_blank" rel="noopener">Directions home</a>` : ""}
           <button class="button button-secondary button-block" type="button" data-place-action="share">${t("emergency.share")}</button>
+          <p class="help-text">Automatic remote messages require the secure caregiver alert endpoint in Settings. Without it, MemoCare sounds the buzzer and asks you to send the prepared message.</p>
         </article>
       </div>
       <div class="safe-place-grid">
@@ -307,6 +401,24 @@ export async function handleMapAction(target, helpers) {
       if (!maps.position) await maps.requestPosition();
       await maps.shareLocation();
     } catch (error) { toast(error.message, { type: "error" }); }
+    return true;
+  }
+  if (action === "toggle-zone") {
+    try {
+      const enabled = !store.data.settings.continuousLocation;
+      const radius = Math.min(10000, Math.max(50, Number(document.getElementById("zone-radius")?.value) || 500));
+      store.update((data) => { data.settings.safetyRadiusMeters = radius; });
+      maps.renderSafetyZone();
+      if (enabled) {
+        await alarms.unlock();
+        maps.enableContinuous(true);
+        if (!maps.position) await maps.requestPosition();
+        else await maps.evaluateSafetyZone();
+      } else {
+        maps.enableContinuous(false);
+      }
+      helpers.refresh();
+    } catch (error) { toast(error.message, { type: "error", duration: 8000 }); }
     return true;
   }
   if (action === "add" || action === "edit") {
@@ -346,12 +458,6 @@ export async function handleMapAction(target, helpers) {
         helpers.refresh();
       }
     });
-    return true;
-  }
-  const sharing = target.closest("[data-place-sharing]");
-  if (sharing) {
-    try { maps.enableContinuous(sharing.checked); } catch (error) { toast(error.message, { type: "error" }); }
-    helpers.refresh();
     return true;
   }
   return false;

@@ -1,7 +1,7 @@
 import { uid } from "./utils.js";
 
 export const STORAGE_KEY = "memocare:data:v2";
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const defaultData = () => ({
   schemaVersion: SCHEMA_VERSION,
@@ -21,7 +21,10 @@ const defaultData = () => ({
     reducedMotion: false,
     largeButtons: false,
     simplified: false,
+    alarmsEnabled: false,
     continuousLocation: false,
+    safetyRadiusMeters: 500,
+    caregiverAlertEndpoint: "",
     regionEmergencyNumber: "",
     caregiverPermissions: {
       adherence: true,
@@ -263,7 +266,10 @@ export function validateData(input) {
     reducedMotion: boolean(settings.reducedMotion),
     largeButtons: boolean(settings.largeButtons),
     simplified: boolean(settings.simplified),
+    alarmsEnabled: boolean(settings.alarmsEnabled),
     continuousLocation: boolean(settings.continuousLocation),
+    safetyRadiusMeters: number(settings.safetyRadiusMeters, 500, 50, 10000),
+    caregiverAlertEndpoint: string(settings.caregiverAlertEndpoint, "", 1000),
     regionEmergencyNumber: string(settings.regionEmergencyNumber, "", 30),
     caregiverPermissions: {
       ...base.settings.caregiverPermissions,

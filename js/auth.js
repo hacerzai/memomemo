@@ -131,7 +131,7 @@ class AuthService extends EventTarget {
 
 export const auth = new AuthService();
 
-function profileFields() {
+function profileFields(role = store.data.profile.role) {
   const emergency = store.data.people.find((person) => person.id === store.data.profile.emergencyContactId);
   return `
     <div class="form-grid">
@@ -142,8 +142,8 @@ function profileFields() {
       <div class="field">
         <label for="guest-role">${t("auth.role")}</label>
         <select id="guest-role" name="role">
-          <option value="patient" ${store.data.profile.role === "patient" ? "selected" : ""}>${t("auth.patient")}</option>
-          <option value="caregiver" ${store.data.profile.role === "caregiver" ? "selected" : ""}>${t("auth.caregiver")}</option>
+          <option value="patient" ${role === "patient" ? "selected" : ""}>${t("auth.patient")}</option>
+          <option value="caregiver" ${role === "caregiver" ? "selected" : ""}>${t("auth.caregiver")}</option>
         </select>
       </div>
       <div class="field field-full">
@@ -194,20 +194,42 @@ export function renderAuth(mode = "start") {
             ? "Sign in to preserve a session and sync through your configured provider."
             : "Cloud sign-in needs a Firebase project. MemoCare will not store a password on this device."}</p>
         </div>
-        ${profileFields()}
-        <button class="button button-primary button-block" type="button" data-auth-action="guest">${t("auth.guest")}</button>
-        <button class="button button-secondary button-block" type="button" data-auth-view="login" ${configured ? "" : "disabled"}>${t("auth.email")} ${t("auth.signIn")}</button>
-        <button class="button button-secondary button-block" type="button" data-auth-action="google" ${configured ? "" : "disabled"}>${t("auth.google")}</button>
-        <button class="button button-secondary button-block" type="button" data-auth-view="phone" ${configured ? "" : "disabled"}>${t("auth.phone")}</button>
-        ${configured ? "" : '<a class="button button-ghost button-block" href="#settings">Open authentication setup</a>'}
+        <div class="role-panel-grid" aria-label="Choose account type">
+          <button class="role-panel role-panel-patient" type="button" data-auth-view="patient">
+            <span class="role-panel-icon" aria-hidden="true">♥</span>
+            <span><strong>Patient panel</strong><small>Medicines, memories, games, safety and emergency help</small></span>
+          </button>
+          <button class="role-panel role-panel-caregiver" type="button" data-auth-view="caregiver">
+            <span class="role-panel-icon" aria-hidden="true">♢</span>
+            <span><strong>Caregiver panel</strong><small>Check-ins, alerts, adherence and linked-patient support</small></span>
+          </button>
+        </div>
       </div>
     `;
   }
-  if (mode === "login" || mode === "signup") {
-    const signup = mode === "signup";
+  if (mode === "patient" || mode === "caregiver") {
+    const role = mode;
     return `
       <div class="settings-stack">
-        ${signup ? profileFields() : ""}
+        <div class="banner"><strong>${role === "patient" ? "Patient access" : "Caregiver access"}</strong><p>${role === "patient" ? "A calmer, simplified panel for daily assistance." : "A separate dashboard for authorized family and caregivers."}</p></div>
+        ${profileFields(role)}
+        <button class="button button-primary button-block" type="button" data-auth-action="guest">Continue as ${role === "patient" ? "patient" : "caregiver"} guest</button>
+        <button class="button button-secondary button-block" type="button" data-auth-view="${role}-login" ${configured ? "" : "disabled"}>${t("auth.email")} ${t("auth.signIn")}</button>
+        <button class="button button-secondary button-block" type="button" data-auth-action="google" ${configured ? "" : "disabled"}>${t("auth.google")}</button>
+        <button class="button button-secondary button-block" type="button" data-auth-view="phone" ${configured ? "" : "disabled"}>${t("auth.phone")}</button>
+        ${configured ? "" : '<a class="button button-ghost button-block" href="#settings">Open authentication setup</a>'}
+        <button class="button button-ghost button-block" type="button" data-auth-view="start">${t("common.back")}</button>
+      </div>
+    `;
+  }
+  if (/^(patient|caregiver)-(login|signup)$/.test(mode) || mode === "login" || mode === "signup") {
+    const [rolePart, actionPart] = mode.includes("-") ? mode.split("-") : [store.data.profile.role, mode];
+    const role = rolePart === "caregiver" ? "caregiver" : "patient";
+    const signup = actionPart === "signup";
+    return `
+      <div class="settings-stack">
+        <div class="status-pill status-info">${role === "patient" ? "Patient" : "Caregiver"} account</div>
+        ${signup ? profileFields(role) : `<input id="guest-role" type="hidden" value="${role}">`}
         <div class="field">
           <label for="auth-email">${t("auth.email")}</label>
           <input id="auth-email" type="email" autocomplete="email" required>
@@ -221,8 +243,8 @@ export function renderAuth(mode = "start") {
         </div>
         <button class="button button-primary button-block" type="button" data-auth-action="${signup ? "signup" : "login"}">${signup ? t("auth.signUp") : t("auth.signIn")}</button>
         ${signup ? "" : `<button class="button button-ghost button-block" type="button" data-auth-action="reset">${t("auth.forgot")}</button>`}
-        <button class="button button-ghost button-block" type="button" data-auth-view="${signup ? "login" : "signup"}">${signup ? "I already have an account" : "Create an account"}</button>
-        <button class="button button-ghost button-block" type="button" data-auth-view="start">${t("common.back")}</button>
+        <button class="button button-ghost button-block" type="button" data-auth-view="${role}-${signup ? "login" : "signup"}">${signup ? "I already have an account" : "Create an account"}</button>
+        <button class="button button-ghost button-block" type="button" data-auth-view="${role}">${t("common.back")}</button>
       </div>
     `;
   }
@@ -247,7 +269,11 @@ export function renderAuth(mode = "start") {
 export function setupAuthUI(onProfileChange) {
   const dialog = document.getElementById("auth-dialog");
   const content = document.getElementById("auth-content");
+  let selectedRole = store.data.profile.role === "caregiver" ? "caregiver" : "patient";
   const show = (mode = "start") => {
+    if (mode === "patient" || mode === "caregiver") selectedRole = mode;
+    if (mode.startsWith("patient-")) selectedRole = "patient";
+    if (mode.startsWith("caregiver-")) selectedRole = "caregiver";
     content.innerHTML = renderAuth(mode);
     if (!dialog.open) dialog.showModal();
   };
@@ -276,6 +302,7 @@ export function setupAuthUI(onProfileChange) {
       }
       if (action === "login") {
         await auth.signInEmail(document.getElementById("auth-email").value, document.getElementById("auth-password").value);
+        store.update((data) => { data.profile.role = document.getElementById("guest-role")?.value === "caregiver" ? "caregiver" : "patient"; });
         dialog.close();
       }
       if (action === "signup") {
@@ -290,7 +317,9 @@ export function setupAuthUI(onProfileChange) {
         dialog.close();
       }
       if (action === "google") {
+        saveOnboardingExtras();
         await auth.signInGoogle();
+        store.update((data) => { data.profile.role = document.getElementById("guest-role")?.value === "caregiver" || selectedRole === "caregiver" ? "caregiver" : "patient"; });
         dialog.close();
       }
       if (action === "reset") {
@@ -305,6 +334,7 @@ export function setupAuthUI(onProfileChange) {
       }
       if (action === "confirm-code") {
         await auth.confirmPhoneCode(document.getElementById("auth-code").value);
+        store.update((data) => { data.profile.role = selectedRole; });
         dialog.close();
       }
     } catch (error) {

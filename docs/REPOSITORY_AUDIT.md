@@ -1,6 +1,6 @@
 # MemoCare repository audit
 
-Audit date: 2026-07-30
+Audit date: 2026-07-31
 Audited branch baseline: `main`
 
 ## Scope inspected
@@ -29,6 +29,7 @@ All HTML, CSS, JavaScript, manifests, service worker files, icons, face-recognit
 | Caregiver | Dashboard could imply remote visibility/delivery without authorization | Added privacy toggles and honest local summaries; server-backed linking/alerts remain disabled until authorization and confirmed delivery exist |
 | Code quality | Duplicate CSS/listeners, inline onclick use, globals, dead manifest, mojibake, unreachable/brittle code | New app uses modules and delegated listeners; dead manifest removed; critical legacy mojibake/actions repaired without deleting working games/face tools |
 | Arduino | No device integration or firmware existed | Added a protocol module, Web Serial service, safe demo, UI/logs/timeouts/retry/STOP, and non-blocking two-servo firmware |
+| Reported post-merge failures | Role login was one mixed form; games/face tools remained disconnected legacy pages; alarms were absent; map had no resize/tile fallback; safety/lost/check-in events were local-only; simplified mode mainly hid CSS details | Added distinct Patient/Caregiver panels, integrated games and face recognition from scratch, active simplified-home/navigation behavior, schedule alarms, laptop map resizing/fallback, safety-zone monitoring/directions, Puter AI, and verified caregiver endpoint/message handoff states |
 
 ## Security review
 
@@ -50,4 +51,4 @@ All HTML, CSS, JavaScript, manifests, service worker files, icons, face-recognit
 
 ## Audit outcome
 
-The primary experience is now the modular application at `index.html`. Legacy pages remain available for compatibility (including games and face-recognition tools), with critical safety, storage, path, and false-delivery issues repaired.
+The primary experience is the modular application at `index.html`. Games and face recognition are now first-class SPA routes rather than depending on legacy pages. Legacy pages remain for backward-compatible bookmarks.
