@@ -262,17 +262,32 @@ audio { width: 100%; max-width: 32rem; }
 
 .app-dialog {
   width: min(92vw, 720px);
-  max-height: min(88vh, 900px);
+  max-height: min(88dvh, 900px);
   padding: 0;
   overflow: hidden;
   border-radius: var(--radius-lg);
   color: var(--text);
 }
 .app-dialog::backdrop { background: rgba(7, 18, 34, 0.55); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); }
-.dialog-shell { display: grid; max-height: inherit; }
+.dialog-shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: 100%;
+  max-height: inherit;
+  min-height: 0;
+  overflow: hidden;
+}
 .dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.2rem 1.25rem; border-bottom: 1px solid var(--border); }
 .dialog-header h2 { margin: 0; }
-.dialog-body { overflow: auto; padding: 1.25rem; }
+.dialog-body {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.25rem;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+}
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.65rem; padding: 1rem 1.25rem; border-top: 1px solid var(--border); }
 
 .toast-region { position: fixed; inset-block-start: 1rem; inset-inline-end: 1rem; z-index: 5000; display: grid; gap: 0.65rem; width: min(90vw, 380px); }
@@ -351,4 +366,11 @@ audio { width: 100%; max-width: 32rem; }
   .card { border-radius: 18px; }
   .dialog-actions { flex-direction: column-reverse; }
   .dialog-actions .button { width: 100%; }
+  .app-dialog {
+    width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 1rem);
+    margin: auto;
+  }
+  .dialog-header { padding: 0.9rem 1rem; }
+  .dialog-body { padding: 1rem; padding-bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
 }
