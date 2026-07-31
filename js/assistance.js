@@ -21,12 +21,119 @@ export function personForm(person = {}) {
       <div class="field"><label for="person-last">Last interaction</label><input id="person-last" name="lastInteraction" type="date" value="${value("lastInteraction")}"></div>
       <div class="field field-full"><label for="person-identification">How to identify them</label><textarea id="person-identification" name="identification">${value("identification")}</textarea>${voiceInputMarkup({ targetId: "person-identification", label: "Dictate identification" })}</div>
       <div class="field field-full"><label for="person-memories">Important memories</label><textarea id="person-memories" name="memories">${value("memories")}</textarea>${voiceInputMarkup({ targetId: "person-memories", label: "Dictate a memory" })}</div>
-      <div class="field field-full"><label for="person-photo">Photo (optional, stored on this device)</label><input id="person-photo" name="photoFile" type="file" accept="image/jpeg,image/png,image/webp"><input type="hidden" name="existingPhoto" value="${value("photo")}"></div>
+      <div class="field field-full person-photo-field">
+        <label for="person-photo">Photo (optional, stored on this device)</label>
+        <input id="person-photo" name="photoFile" type="file" accept="image/jpeg,image/png,image/webp">
+        <input type="hidden" name="existingPhoto" value="${value("photo")}">
+        <input type="hidden" name="capturedPhoto" value="">
+        <div class="person-photo-tools">
+          <button class="button button-secondary" type="button" data-person-camera="start">Use camera here</button>
+          <button class="button button-ghost" type="button" data-person-camera="remove" ${person.photo ? "" : "hidden"}>Remove photo</button>
+        </div>
+        <div id="person-camera-panel" class="person-camera-panel" hidden>
+          <video id="person-camera-video" playsinline muted aria-label="Camera preview for important person photo"></video>
+          <p id="person-camera-status" class="help-text" role="status" aria-live="polite">Camera ready.</p>
+          <div class="row-actions">
+            <button class="button button-primary" type="button" data-person-camera="capture">Capture photo</button>
+            <button class="button button-secondary" type="button" data-person-camera="cancel">Cancel camera</button>
+          </div>
+        </div>
+        <img id="person-photo-preview" class="person-photo-preview" src="${value("photo")}" alt="Selected important person photo" ${person.photo ? "" : "hidden"}>
+        <small>Choose a file or take the photo without leaving this form.</small>
+      </div>
       <div class="field field-full"><label for="person-voice-note">Voice note (optional)</label><input id="person-voice-note" name="voiceFile" type="file" accept="audio/*" capture><input type="hidden" name="existingVoiceNote" value="${value("voiceNote")}"><small>Record with your device’s recorder or choose an audio file.</small></div>
     </div>
     <input type="hidden" name="id" value="${value("id")}">
-    <p class="help-text">For camera capture, face recognition, and recorded voice notes, use the preserved <a href="./contacts.html">Familiar Faces tool</a>.</p>
+    <p class="help-text">After saving a clear front-facing photo, open Face Recognition to enroll this person.</p>
   `;
+}
+
+let personCameraStream = null;
+
+function stopPersonCamera() {
+  personCameraStream?.getTracks().forEach((track) => track.stop());
+  personCameraStream = null;
+  const video = document.getElementById("person-camera-video");
+  if (video) video.srcObject = null;
+}
+
+async function handlePersonCamera(action) {
+  const panel = document.getElementById("person-camera-panel");
+  const video = document.getElementById("person-camera-video");
+  const status = document.getElementById("person-camera-status");
+  const preview = document.getElementById("person-photo-preview");
+  const capturedInput = document.querySelector('[name="capturedPhoto"]');
+  const existingInput = document.querySelector('[name="existingPhoto"]');
+  const fileInput = document.getElementById("person-photo");
+  const removeButton = document.querySelector('[data-person-camera="remove"]');
+
+  if (action === "start") {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera capture is not supported in this browser. You can still choose a photo file.");
+    stopPersonCamera();
+    panel.hidden = false;
+    status.textContent = "Requesting camera permission…";
+    try {
+      personCameraStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      if (!video.isConnected || !document.getElementById("app-dialog")?.open) {
+        stopPersonCamera();
+        return;
+      }
+      video.srcObject = personCameraStream;
+      await video.play();
+      status.textContent = "Camera ready. Centre the face, then choose Capture photo.";
+      document.getElementById("app-dialog")?.addEventListener("close", stopPersonCamera, { once: true });
+    } catch (error) {
+      stopPersonCamera();
+      panel.hidden = true;
+      const denied = error?.name === "NotAllowedError" || error?.name === "SecurityError";
+      throw new Error(denied
+        ? "Camera permission was blocked. Allow camera access in the browser, or choose a photo file."
+        : "The camera could not start. Close other camera apps and try again.");
+    }
+    return;
+  }
+
+  if (action === "capture") {
+    if (!personCameraStream || !video?.videoWidth) throw new Error("Wait for the camera preview before capturing.");
+    const maximumSide = 900;
+    const scale = Math.min(1, maximumSide / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+    const photo = canvas.toDataURL("image/jpeg", 0.82);
+    capturedInput.value = photo;
+    fileInput.value = "";
+    preview.src = photo;
+    preview.hidden = false;
+    removeButton.hidden = false;
+    status.textContent = "Photo captured. You can save it or retake it.";
+    stopPersonCamera();
+    panel.hidden = true;
+    document.querySelector('[data-person-camera="start"]').textContent = "Retake photo";
+    return;
+  }
+
+  if (action === "cancel") {
+    stopPersonCamera();
+    panel.hidden = true;
+    return;
+  }
+
+  if (action === "remove") {
+    stopPersonCamera();
+    panel.hidden = true;
+    capturedInput.value = "";
+    existingInput.value = "";
+    fileInput.value = "";
+    preview.removeAttribute("src");
+    preview.hidden = true;
+    removeButton.hidden = true;
+    document.querySelector('[data-person-camera="start"]').textContent = "Use camera here";
+  }
 }
 
 function personCard(person) {
@@ -298,6 +405,16 @@ async function fileAsDataUrl(file, maxBytes = 1_500_000, label = "File") {
 }
 
 export async function handleAssistanceAction(target, helpers) {
+  const personCameraAction = target.closest("[data-person-camera]")?.dataset.personCamera;
+  if (personCameraAction) {
+    try {
+      await handlePersonCamera(personCameraAction);
+    } catch (error) {
+      toast(error.message || "The camera action could not finish.", { type: "error", duration: 8000 });
+    }
+    return true;
+  }
+
   const planAction = target.closest("[data-plan-action]")?.dataset.planAction;
   if (planAction) {
     const control = target.closest("[data-plan-action]");
@@ -362,8 +479,9 @@ export async function handleAssistanceAction(target, helpers) {
           fileAsDataUrl(form.elements.photoFile.files[0], 1_500_000, "Photo"),
           fileAsDataUrl(form.elements.voiceFile.files[0], 2_500_000, "Voice note")
         ]);
-        const photo = photoFile || values.existingPhoto;
+        const photo = values.capturedPhoto || photoFile || values.existingPhoto;
         const voiceNote = voiceFile || values.existingVoiceNote;
+        const photoChanged = photo !== (person.photo || "");
         const saved = {
           id: values.id || uid("person"),
           name: values.name.trim(),
@@ -374,7 +492,7 @@ export async function handleAssistanceAction(target, helpers) {
           memories: values.memories.trim(),
           photo,
           voiceNote,
-          faceDescriptor: person.faceDescriptor || []
+          faceDescriptor: photoChanged ? [] : (person.faceDescriptor || [])
         };
         store.update((data) => {
           const index = data.people.findIndex((item) => item.id === saved.id);
