@@ -99,7 +99,7 @@
         </div>
     </div>
      <nav class="bottom-nav">
-        <a href="index.html" class="nav-item"><span class="nav-icon"><i class="fas fa-brain"></i></span><span>Games</span></a>
+        <a href="indexgames.html" class="nav-item"><span class="nav-icon"><i class="fas fa-brain"></i></span><span>Games</span></a>
         <a href="memory-cards.html" class="nav-item"><span class="nav-icon"><i class="fas fa-gem"></i></span><span>Memory Cards</span></a>
         <a href="jigsaw.html" class="nav-item"><span class="nav-icon"><i class="fas fa-puzzle-piece"></i></span><span>Jigsaw Puzzle</span></a>
         <a href="wordsearch.html" class="nav-item active"><span class="nav-icon"><i class="fas fa-search"></i></span><span>Word Search</span></a>
@@ -298,7 +298,7 @@
             window.speechSynthesis.speak(utterance);
         };
         
-        document.getElementById('emergencyBtn').onclick = () => alert('Emergency!');
+        document.getElementById('emergencyBtn').onclick = () => { window.location.href = '../index.html#emergency'; };
         
         initGame();
     </script>

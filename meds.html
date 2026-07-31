@@ -400,7 +400,21 @@
     <script src="https://unpkg.com/@zxing/library@latest/umd/index.min.js"></script>
 
     <script>
-        let medicines = JSON.parse(localStorage.getItem('medicines')) || [];
+        function readStoredMedicines() {
+            try {
+                const value = JSON.parse(localStorage.getItem('medicines') || '[]');
+                return Array.isArray(value) ? value : [];
+            } catch (error) {
+                console.error('Could not read saved medicines:', error);
+                return [];
+            }
+        }
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, character => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[character]);
+        }
+        let medicines = readStoredMedicines();
         let codeReader = null;
         let isCameraOpen = false;
         let currentStream = null;
@@ -468,8 +482,8 @@
             });
 
             document.getElementById('qrDetails').innerHTML = `
-                <h4>âœ… Ready to Scan Anywhere!</h4>
-                <p><strong>${name}</strong></p>
+                <h4>Ready to scan anywhere</h4>
+                <p><strong>${escapeHtml(name)}</strong></p>
                 <div style="background: #e8f5e8; padding: 15px; border-radius: 10px; margin: 15px 0; font-size: 14px;">
                     <strong>Mobile Ready:</strong> Works with Google Lens, iPhone Camera, any QR app!
                 </div>
@@ -532,13 +546,13 @@
                 card.className = 'medicine-card';
                 card.innerHTML = `
                     <div class="medicine-info">
-                        <h4>${medicine.medicineName}</h4>
-                        <p><strong>â° ${medicine.time}</strong> | ${medicine.purpose}</p>
-                        <p><strong>${medicine.dose}</strong></p>
+                        <h4>${escapeHtml(medicine.medicineName)}</h4>
+                        <p><strong>Time: ${escapeHtml(medicine.time)}</strong> | ${escapeHtml(medicine.purpose)}</p>
+                        <p><strong>${escapeHtml(medicine.dose)}</strong></p>
                     </div>
                     <div>
-                        <button class="btn" onclick="showQR('${medicine.qrUrl}')" style="font-size: 14px; padding: 8px 16px; margin-right: 10px;">QR</button>
-                        <button class="btn btn-danger" onclick="removeMedicine(${medicine.id})" style="font-size: 14px; padding: 8px 16px;"></button>
+                        <button class="btn" onclick="showQR(decodeURIComponent('${encodeURIComponent(medicine.qrUrl || '')}'))" style="font-size: 14px; padding: 8px 16px; margin-right: 10px;">QR</button>
+                        <button class="btn btn-danger" onclick="removeMedicine(${Number(medicine.id) || 0})" style="font-size: 14px; padding: 8px 16px;">Delete</button>
                     </div>
                 `;
                 list.appendChild(card);
@@ -556,7 +570,7 @@
             });
 
             document.getElementById('qrDetails').innerHTML = `
-                <h4>âœ… Ready to Scan!</h4>
+                <h4>Ready to scan</h4>
                 <div style="background: #e8f5e8; padding: 15px; border-radius: 10px;">
                     Works with all mobile scanners!
                 </div>
@@ -642,17 +656,19 @@
 
         function handleQRScan(qrContent) {
             let data;
-            
-            // Parse URL params (mobile scanners)
-            const url = new URL(qrContent.startsWith('http') ? qrContent : `${window.location.origin}${window.location.pathname}${qrContent}`);
-            const params = new URLSearchParams(url.search);
-            if (params.get('scanned') === 'true') {
-                data = {
-                    medicineName: params.get('name'),
-                    time: params.get('time'),
-                    purpose: params.get('purpose'),
-                    dose: params.get('dose')
-                };
+            try {
+                const url = new URL(qrContent, window.location.href);
+                const params = new URLSearchParams(url.search);
+                if (params.get('scanned') === 'true') {
+                    data = {
+                        medicineName: params.get('name')?.slice(0, 120),
+                        time: params.get('time')?.slice(0, 10),
+                        purpose: params.get('purpose')?.slice(0, 500),
+                        dose: params.get('dose')?.slice(0, 100)
+                    };
+                }
+            } catch (error) {
+                console.error('Invalid QR content:', error);
             }
             
             if (data && data.medicineName) {
@@ -667,19 +683,19 @@
             detailsCard.innerHTML = `
                 <div class="detail-item">
                     <div class="detail-label">Medicine Name</div>
-                    <div class="detail-value">${data.medicineName || 'N/A'}</div>
+                    <div class="detail-value">${escapeHtml(data.medicineName || 'N/A')}</div>
                 </div>
                 <div class="detail-item">
-                    <div class="detail-label">â° Time</div>
-                    <div class="detail-value">${data.time || 'N/A'}</div>
+                    <div class="detail-label">Time</div>
+                    <div class="detail-value">${escapeHtml(data.time || 'N/A')}</div>
                 </div>
                 <div class="detail-item">
                     <div class="detail-label">Purpose</div>
-                    <div class="detail-value">${data.purpose || 'N/A'}</div>
+                    <div class="detail-value">${escapeHtml(data.purpose || 'N/A')}</div>
                 </div>
                 <div class="detail-item">
                     <div class="detail-label">Dose</div>
-                    <div class="detail-value">${data.dose || 'N/A'}</div>
+                    <div class="detail-value">${escapeHtml(data.dose || 'N/A')}</div>
                 </div>
                 <div class="detail-item">
                     <div class="detail-label">Scanned</div>

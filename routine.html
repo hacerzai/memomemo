@@ -559,8 +559,17 @@
 
     <script>
         // Global state
-        let customRoutines = JSON.parse(localStorage.getItem('customRoutines') || '[]');
-        let completed = JSON.parse(localStorage.getItem('routineCompleted') || '[]');
+        function readStoredArray(key) {
+            try {
+                const value = JSON.parse(localStorage.getItem(key) || '[]');
+                return Array.isArray(value) ? value : [];
+            } catch (error) {
+                console.error(`Could not read ${key}:`, error);
+                return [];
+            }
+        }
+        let customRoutines = readStoredArray('customRoutines');
+        let completed = readStoredArray('routineCompleted');
 
         // DOM Elements
         const modal = document.getElementById('addRoutineModal');
@@ -780,7 +789,8 @@
 
         // Emergency button
         emergencyBtn.addEventListener('click', () => {
-            showNotification('EMERGENCY ALERT! Family notified!', 'error');
+            showNotification('Open Emergency Help to call a contact or share your location. No alert has been sent.', 'error');
+            setTimeout(() => { window.location.href = 'index.html#emergency'; }, 900);
             if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
             if ('speechSynthesis' in window) {
                 speechSynthesis.speak(new SpeechSynthesisUtterance('Emergency help activated!'));
