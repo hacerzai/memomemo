@@ -9,6 +9,11 @@ const LEAFLET_CSS = `https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.c
 const LEAFLET_JS = `https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.js`;
 const LEAFLET_CSS_FALLBACK = `https://cdn.jsdelivr.net/npm/leaflet@${LEAFLET_VERSION}/dist/leaflet.css`;
 const LEAFLET_JS_FALLBACK = `https://cdn.jsdelivr.net/npm/leaflet@${LEAFLET_VERSION}/dist/leaflet.js`;
+const EMPTY_TILE = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+
+export function fallbackTileUrl(coords) {
+  return `https://tile.openstreetmap.org/${coords.z}/${coords.x}/${coords.y}.png`;
+}
 
 function loadStylesheet(href) {
   return new Promise((resolve, reject) => {
@@ -81,21 +86,26 @@ class MapService extends EventTarget {
       container.classList.remove("map-state");
       container.innerHTML = "";
       this.map = L.map(containerId, { zoomControl: true }).setView([28.6139, 77.2090], 11);
-      const primaryTiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      const primaryTiles = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
         maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        maxNativeZoom: 19,
+        subdomains: "abcd",
+        updateWhenIdle: true,
+        keepBuffer: 3,
+        errorTileUrl: EMPTY_TILE,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; CARTO'
       }).addTo(this.map);
-      let tileErrors = 0;
-      primaryTiles.on("tileerror", () => {
-        tileErrors += 1;
-        if (tileErrors !== 4 || !this.map) return;
-        primaryTiles.remove();
-        L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-          maxZoom: 20,
-          subdomains: "abcd",
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; CARTO'
-        }).addTo(this.map);
-        this.emit("ready", { message: "Map loaded with the backup tile service." });
+      let fallbackUsed = false;
+      primaryTiles.on("tileerror", (event) => {
+        const tile = event.tile;
+        if (!tile || tile.dataset.memoFallback === "true") return;
+        tile.dataset.memoFallback = "true";
+        tile.addEventListener("error", () => { tile.src = EMPTY_TILE; }, { once: true });
+        tile.src = fallbackTileUrl(event.coords);
+        if (!fallbackUsed) {
+          fallbackUsed = true;
+          this.emit("ready", { message: "Map ready. Backup tiles are filling any unavailable areas." });
+        }
       });
       this.renderPlaces();
       this.renderSafetyZone();

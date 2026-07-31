@@ -505,15 +505,26 @@ function setupOfflineState() {
 }
 
 function setupErrorHandling() {
+  let lastToastAt = 0;
+  const reportOnce = (message, duration) => {
+    const now = Date.now();
+    if (now - lastToastAt < 5000) return;
+    lastToastAt = now;
+    toast(message, { type: "error", duration });
+  };
   addEventListener("error", (event) => {
+    // Failed images, map tiles, fonts, and other external resources also emit
+    // `error` events. They are handled by their own components and must not
+    // create dozens of identical global error toasts.
+    if (!(event instanceof ErrorEvent) || event.target !== window) return;
     console.error("MemoCare runtime error:", event.error || event.message);
     if (location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
-      toast("Something went wrong. Your saved data is safe. Try opening this page again.", { type: "error", duration: 8000 });
+      reportOnce("Something went wrong. Your saved data is safe. Try opening this page again.", 8000);
     }
   });
   addEventListener("unhandledrejection", (event) => {
     console.error("MemoCare rejected operation:", event.reason);
-    toast("That action could not finish. Please try again.", { type: "error", duration: 7000 });
+    reportOnce("That action could not finish. Please try again.", 7000);
   });
   store.addEventListener("error", () => toast("This browser could not save the change. Storage may be full.", { type: "error", duration: 8000 }));
 }

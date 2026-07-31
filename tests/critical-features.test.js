@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { validateData, SCHEMA_VERSION, store } from "../js/storage.js";
 import { shuffle } from "../js/games.js";
-import { haversineMeters } from "../js/maps.js";
+import { fallbackTileUrl, haversineMeters } from "../js/maps.js";
 import { renderAuth } from "../js/auth.js";
 import { caregiverMessageUrl } from "../js/alerts.js";
+import { personForm } from "../js/assistance.js";
 
 test("schema migrates alarm and safety-zone settings safely", () => {
   const { data } = validateData({
@@ -47,4 +48,16 @@ test("caregiver message handoff addresses the saved emergency contact", () => {
   const url = caregiverMessageUrl("I am okay.", "whatsapp");
   assert.match(url, /^https:\/\/wa\.me\/919876543210\?text=/);
   assert.match(decodeURIComponent(url), /I am okay/);
+});
+
+test("important-person form supports in-place camera capture", () => {
+  const markup = personForm({ name: "Amina", photo: "data:image/jpeg;base64,abc" });
+  assert.match(markup, /data-person-camera="start"/);
+  assert.match(markup, /data-person-camera="capture"/);
+  assert.match(markup, /name="capturedPhoto"/);
+  assert.doesNotMatch(markup, /Familiar Faces tool/);
+});
+
+test("map fallback keeps the same requested tile coordinates", () => {
+  assert.equal(fallbackTileUrl({ z: 14, x: 9823, y: 6542 }), "https://tile.openstreetmap.org/14/9823/6542.png");
 });
