@@ -46,6 +46,7 @@ export function setupAccessibility() {
     document.getElementById(id)?.addEventListener("change", (event) => {
       store.update((data) => { data.settings[setting] = event.target[property]; });
       applyAccessibility();
+      document.dispatchEvent(new CustomEvent("memocare:accessibility-change", { detail: { setting, value: event.target[property] } }));
     });
   }
   matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => {

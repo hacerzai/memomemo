@@ -29,6 +29,10 @@ import {
 } from "./assistance.js";
 import { handleMapAction, maps, placesPage } from "./maps.js";
 import { $, escapeHtml, formatDate, formatTime, downloadJson, readFileAsText, uid } from "./utils.js";
+import { alarms, deliverCaregiverAlert, offerCaregiverHandoff } from "./alerts.js";
+import { gamesPage, handleGameAction } from "./games.js";
+import { faceRecognition, handleFaceAction, recognitionPage } from "./recognition.js";
+import { aiPage, handleAiAction, setupAiForm } from "./ai.js";
 
 const appDialog = $("#app-dialog");
 const dialogForm = $(".dialog-shell", appDialog);
@@ -52,8 +56,13 @@ function navMarkup(routeList) {
 }
 
 function renderNavigation() {
-  $("#desktop-nav").innerHTML = navMarkup(routes);
-  $("#mobile-nav").innerHTML = navMarkup(routes.filter((route) => route.mobile));
+  const simpleIds = new Set(["home", "today", "medications", "people", "places", "emergency"]);
+  const desktopRoutes = store.data.settings.simplified ? routes.filter((route) => simpleIds.has(route.id)) : routes;
+  const mobileRoutes = store.data.settings.simplified
+    ? routes.filter((route) => ["home", "today", "medications", "people", "emergency"].includes(route.id))
+    : routes.filter((route) => route.mobile);
+  $("#desktop-nav").innerHTML = navMarkup(desktopRoutes);
+  $("#mobile-nav").innerHTML = navMarkup(mobileRoutes);
 }
 
 function profileInitials() {
@@ -93,10 +102,26 @@ function homePage() {
   const nextDose = due.find((medication) => doseStatus(medication.id) === "due");
   const lowStock = store.data.medications.filter((medication) => medication.stock <= medication.lowStockAt).length;
   const people = store.data.people.slice(0, 3);
+  if (store.data.settings.simplified) {
+    return `
+      <section class="page-section simplified-home">
+        <article class="card hero-card"><p class="eyebrow">${formatDate(now, locale, { weekday: "long", day: "numeric", month: "long" })}</p><h2>${escapeHtml(greeting)}${store.data.profile.name ? `, ${escapeHtml(store.data.profile.name)}` : ""}.</h2><p class="orientation-clock">${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(now)}</p></article>
+        <div class="simple-action-grid">
+          <button class="simple-action" type="button" data-route-action="medications"><span aria-hidden="true">✚</span><strong>My medicines</strong></button>
+          <button class="simple-action" type="button" data-action="check-in"><span aria-hidden="true">✓</span><strong>I am okay</strong></button>
+          <button class="simple-action" type="button" data-route-action="people"><span aria-hidden="true">☺</span><strong>Call family</strong></button>
+          <button class="simple-action simple-action-danger" type="button" data-action="open-emergency"><span aria-hidden="true">!</span><strong>Emergency help</strong></button>
+          <button class="simple-action" type="button" data-route-action="places"><span aria-hidden="true">⌖</span><strong>Find home</strong></button>
+          <button class="simple-action" type="button" data-route-action="games"><span aria-hidden="true">◆</span><strong>Memory games</strong></button>
+        </div>
+        <article class="card"><div class="card-header"><div><h3>Next medicine</h3></div></div>${nextDose ? todayMedicationTimeline() : '<p>No medicine is waiting right now.</p>'}</article>
+        <button class="button button-secondary button-block" type="button" data-action="open-accessibility">Change simplified mode</button>
+      </section>`;
+  }
   return `
     <section class="page-section">
       <article class="card hero-card">
-        <p class="eyebrow">${formatDate(now, locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
+        <p class="eyebrow">${store.data.profile.role === "caregiver" ? "Caregiver panel · " : "Patient panel · "}${formatDate(now, locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
         <h2>${escapeHtml(greeting)}${store.data.profile.name ? `, ${escapeHtml(store.data.profile.name)}` : ""}.</h2>
         <p>${t("home.subtitle")} Take your time—MemoCare is ready to guide you one step at a time.</p>
         <div class="hero-actions">
@@ -123,6 +148,9 @@ function homePage() {
             <button class="quick-action" type="button" data-route-action="places"><span>⌖</span><span><strong>Find home</strong><small>Safe places and directions</small></span></button>
             <button class="quick-action" type="button" data-route-action="people"><span>☺</span><span><strong>Call family</strong><small>Important people</small></span></button>
             <button class="quick-action" type="button" data-route-action="dispenser"><span>◉</span><span><strong>Pill dispenser</strong><small>${store.data.dispenser.demoMode ? "Demo mode" : "Hardware controls"}</small></span></button>
+            <button class="quick-action" type="button" data-route-action="games"><span>◆</span><span><strong>Memory games</strong><small>Three working brain games</small></span></button>
+            <button class="quick-action" type="button" data-route-action="recognition"><span>◉</span><span><strong>Recognize a person</strong><small>Private camera matching</small></span></button>
+            <button class="quick-action" type="button" data-route-action="ai"><span>✦</span><span><strong>Ask MemoCare AI</strong><small>Simple help with Puter.js</small></span></button>
           </div>
         </article>
         <article class="card span-7">
@@ -169,6 +197,7 @@ function settingsPage() {
           <button class="button button-primary button-block" type="button" data-action="open-accessibility">${t("a11y.open")}</button>
           <div class="settings-stack" style="margin-top:1rem">
             <label class="setting-row"><span><strong>Browser notifications</strong><small>Only after permission.</small></span><button class="button button-secondary button-small" type="button" data-settings-action="notifications">Request permission</button></label>
+            <label class="setting-row"><span><strong>Schedule and medicine alarms</strong><small>Beeps while MemoCare is open; notifications may also appear.</small></span><button class="button ${settings.alarmsEnabled ? "button-success" : "button-secondary"} button-small" type="button" data-settings-action="alarms">${settings.alarmsEnabled ? "Alarms on" : "Enable alarms"}</button></label>
             <label class="setting-row"><span><strong>Read this page</strong><small>Uses the selected language when available.</small></span><button class="button button-secondary button-small" type="button" data-action="speak-page">Read aloud</button></label>
           </div>
           ${speechControlsMarkup()}
@@ -199,6 +228,12 @@ function settingsPage() {
           <p>MemoCare supports genuine Firebase email/password, Google, phone OTP, password reset, session persistence, and logout flows after <code>config/auth-config.js</code> is configured. Admin keys and private credentials must never be placed in frontend files.</p>
           <p>Secure patient/caregiver linking and confirmed remote alerts need a backend authorization model and are intentionally not faked in this static build.</p>
         </article>
+        <article class="card span-12">
+          <h3>Verified caregiver alert delivery</h3>
+          <p>For automatic “I’m lost,” emergency, and safety-zone messages, enter the HTTPS URL of your authorized notification service. The service must send the SMS/push notification and return a successful HTTP response. Leave blank to use the honest SMS/WhatsApp handoff.</p>
+          <div class="field"><label for="caregiver-alert-endpoint">Secure alert endpoint (optional)</label><input id="caregiver-alert-endpoint" type="url" placeholder="https://your-service.example/alert" value="${escapeHtml(settings.caregiverAlertEndpoint)}"><small>Do not paste Twilio, Firebase admin, or other secret keys here.</small></div>
+          <button class="button button-secondary" type="button" data-settings-action="save-alert-endpoint">Save alert delivery setting</button>
+        </article>
       </div>
     </section>
   `;
@@ -211,6 +246,9 @@ const pageFactories = {
   dispenser: dispenserPage,
   memories: memoriesPage,
   people: peoplePage,
+  games: gamesPage,
+  recognition: recognitionPage,
+  ai: aiPage,
   places: placesPage,
   emergency: emergencyPage,
   caregiver: caregiverPage,
@@ -219,6 +257,7 @@ const pageFactories = {
 
 function renderRoute(route = currentRoute()) {
   if (activeRoute === "places" && route !== "places") maps.cleanup();
+  if (activeRoute === "recognition" && route !== "recognition") faceRecognition.stop();
   activeRoute = route;
   const routeMeta = routes.find((item) => item.id === route) ?? routes[0];
   $("#route-title").textContent = t(routeMeta.titleKey);
@@ -318,6 +357,28 @@ async function handleSettingsAction(target) {
     const result = await requestNotificationPermission();
     toast(result.message || `Notification permission: ${result.state}`, { type: result.state === "denied" ? "error" : "info" });
   }
+  if (action === "alarms") {
+    try {
+      const enabled = !store.data.settings.alarmsEnabled;
+      if (enabled) {
+        await alarms.unlock();
+        await requestNotificationPermission();
+      }
+      store.update((data) => { data.settings.alarmsEnabled = enabled; });
+      enabled ? alarms.start() : alarms.stop();
+      toast(enabled ? "Alarms enabled. Keep MemoCare open for reliable beeps." : "Alarms turned off.");
+      renderRoute("settings");
+    } catch (error) { toast(error.message, { type: "error" }); }
+  }
+  if (action === "save-alert-endpoint") {
+    const value = $("#caregiver-alert-endpoint")?.value.trim() || "";
+    if (value && !/^https:\/\//i.test(value) && !/^http:\/\/localhost(?::\d+)?(?:\/|$)/i.test(value)) {
+      toast("Use a valid HTTPS alert endpoint, or leave it blank.", { type: "error" });
+    } else {
+      store.update((data) => { data.settings.caregiverAlertEndpoint = value; });
+      toast(value ? "Caregiver alert endpoint saved." : "Automatic endpoint removed; message handoff will be used.");
+    }
+  }
   if (action === "export") downloadJson(store.export(), `memocare-export-${new Date().toISOString().slice(0, 10)}.json`);
   if (action === "delete-all") {
     confirmDialog({
@@ -349,17 +410,20 @@ async function handleGlobalClick(event) {
   const routeAction = target.closest("[data-route-action]")?.dataset.routeAction;
   if (routeAction) navigate(routeAction);
   if (target.closest('[data-action="open-emergency"]')) {
-    store.update((data) => {
-      data.emergencyEvents.push({ id: uid("event"), type: "emergency-help-opened", timestamp: new Date().toISOString(), delivery: "not-sent" });
-    });
     navigate("emergency");
+    const result = await deliverCaregiverAlert("emergency", maps.position || {});
+    store.update((data) => {
+      data.emergencyEvents.push({ id: uid("event"), type: "emergency-help-opened", title: "Emergency help opened", timestamp: new Date().toISOString(), delivery: result.status });
+    });
+    offerCaregiverHandoff(result, { urgent: true });
   }
   if (target.closest('[data-action="check-in"]')) {
+    const result = await deliverCaregiverAlert("okay");
     store.update((data) => {
-      data.checkIns.push({ id: uid("checkin"), type: "okay", title: "I’m okay", timestamp: new Date().toISOString(), delivery: "not-sent" });
+      data.checkIns.push({ id: uid("checkin"), type: "okay", title: "I’m okay", timestamp: new Date().toISOString(), delivery: result.status });
       data.checkIns = data.checkIns.slice(-100);
     });
-    toast("Check-in saved on this device. It has not been sent to a caregiver.");
+    offerCaregiverHandoff(result);
     renderRoute(activeRoute);
   }
   if (target.closest('[data-action="speak-page"]')) voice.speak(main.innerText);
@@ -387,6 +451,9 @@ async function handleGlobalClick(event) {
   if (handleMedicationAction(target, helpers)) return;
   if (await handleDispenserAction(target, helpers)) return;
   if (await handleMapAction(target, helpers)) return;
+  if (await handleGameAction(target)) return;
+  if (await handleFaceAction(target, helpers)) return;
+  if (await handleAiAction(target)) return;
   await handleAssistanceAction(target, helpers);
 }
 
@@ -464,7 +531,15 @@ async function init() {
   store.load();
   await setLanguage(store.data.profile.language);
   setupAccessibility();
+  document.addEventListener("memocare:accessibility-change", (event) => {
+    if (event.detail?.setting === "simplified" && event.detail.value) {
+      navigate("home");
+      return;
+    }
+    renderRoute(activeRoute);
+  });
   setupVoiceControls();
+  setupAiForm();
   setupOfflineState();
   setupErrorHandling();
   setupInputs();
@@ -481,6 +556,7 @@ async function init() {
   setupDispenserEvents(() => {
     if (activeRoute === "dispenser") renderRoute("dispenser");
   });
+  if (store.data.settings.alarmsEnabled) alarms.start();
   document.addEventListener("click", handleGlobalClick);
   setupRouter(renderRoute);
   updateOrientation();
