@@ -124,8 +124,8 @@
 .recall-words { display: flex; min-height: 84px; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.6rem; margin: 1rem 0; border: 2px dashed var(--border); border-radius: 18px; padding: 1rem; }
 .recall-words strong { padding: 0.45rem 0.7rem; border-radius: 10px; background: var(--surface-muted); }
 
-.camera-stage { position: relative; min-height: 360px; overflow: hidden; border-radius: 20px; background: #0d1725; }
-.camera-stage video { display: block; width: 100%; min-height: 360px; max-height: 540px; object-fit: cover; transform: scaleX(-1); }
+.camera-stage { position: relative; width: 100%; min-height: 360px; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 20px; background: #0d1725; }
+.camera-stage video { position: absolute; inset: 0; display: block !important; visibility: visible !important; width: 100%; height: 100%; min-height: 0; max-height: none; object-fit: contain; background: #0d1725; transform: scaleX(-1); }
 .camera-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); pointer-events: none; }
 .recognized-person { display: grid; grid-template-columns: 96px 1fr; gap: 1rem; align-items: center; margin-top: 1rem; padding: 1rem; border: 2px solid var(--success); border-radius: 18px; background: color-mix(in srgb, var(--success) 8%, var(--surface-strong)); }
 .recognized-person .person-avatar { margin: 0; }

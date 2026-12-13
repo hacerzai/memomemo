@@ -89,7 +89,19 @@ class FaceRecognitionService {
     this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 540 } }, audio: false });
     const video = document.getElementById("face-video");
     if (!video) { this.stop(); return; }
+    // Keep the preview visible even when browser-wide video styles or lazy
+    // metadata sizing would otherwise collapse the element.
+    video.autoplay = true;
+    video.playsInline = true;
+    video.muted = true;
+    video.style.display = "block";
+    video.style.visibility = "visible";
     video.srcObject = this.stream;
+    await new Promise((resolve, reject) => {
+      if (video.readyState >= 1) return resolve();
+      video.onloadedmetadata = resolve;
+      video.onerror = () => reject(new Error("The camera started, but its video preview could not be loaded."));
+    });
     await video.play();
     this.running = true;
     this.status("Camera ready. Look toward the camera.", "success");
